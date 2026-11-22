@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lander Timer Web v7.34</title>
+  <title>Lander Timer Web v7.35</title>
   <!-- Firebase SDK v9 Compat -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
@@ -794,7 +794,7 @@
   <div class="top-bar">
     <div class="brand-section">
       <span class="brand-title">Lander Timer</span>
-      <span class="version-badge">v7.34</span>
+      <span class="version-badge">v7.35</span>
       <span id="liveClock" class="clock-display">00:00:00</span>
     </div>
 
@@ -1712,24 +1712,23 @@
 
     function renderDeltaPill(container, startTs, endTs, viewStart, viewportWidth) {
       if (endTs <= startTs) return;
+      const deltaMs = endTs - startTs;
       const midTime = (startTs + endTs) / 2;
       const midPct = ((midTime - viewStart) / timelineWindowMs) * 100;
       const gapPx = ((endTs - startTs) / timelineWindowMs) * viewportWidth;
 
       if (midPct >= 0 && midPct <= 100 && gapPx >= 36) {
-        const remainingToEndMs = endTs - Date.now();
+        
         let tierClass = "";
-        if (remainingToEndMs > 0) {
-          if (remainingToEndMs < 60 * 1000) tierClass = "tier-60s";
-          else if (remainingToEndMs < 5 * 60 * 1000) tierClass = "tier-5m";
-          else if (remainingToEndMs < 15 * 60 * 1000) tierClass = "tier-15m";
-          else if (remainingToEndMs < 61 * 60 * 1000) tierClass = "tier-61m";
-        }
+        if (deltaMs < 60 * 1000) tierClass = "tier-60s";
+        else if (deltaMs < 5 * 60 * 1000) tierClass = "tier-5m";
+        else if (deltaMs < 15 * 60 * 1000) tierClass = "tier-15m";
+        else if (deltaMs < 61 * 60 * 1000) tierClass = "tier-61m";
         
         const pill = document.createElement("div");
         pill.className = `interval-pill ${tierClass}`.trim();
         pill.style.left = `${midPct}%`;
-        pill.textContent = formatDeltaLabel(endTs - startTs);
+        pill.textContent = formatDeltaLabel(deltaMs);
         container.appendChild(pill);
       }
     }
