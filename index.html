@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lander Timer Web v7.36</title>
+  <title>Lander Timer Web v7.37</title>
   <!-- Firebase SDK v9 Compat -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
@@ -799,7 +799,7 @@
   <div class="top-bar">
     <div class="brand-section">
       <span class="brand-title">Lander Timer</span>
-      <span class="version-badge">v7.36</span>
+      <span class="version-badge">v7.37</span>
       <span id="liveClock" class="clock-display">00:00:00</span>
     </div>
 
@@ -1125,8 +1125,64 @@
       applyInputLockState();
       render();
       initFirebase();
+      await syncAdminSettingsFromFirebase(activeAdminName);
       addToast(`Admin "${activeAdminName}" authenticated. Input boxes unlocked.`, "success");
     }
+
+    function sanitizeAdminKey(adminName) {
+      return String(adminName || "").trim().replace(/[.#$[\]/]/g, "_");
+    }
+
+    function getAdminSettingsRef(adminName) {
+      const safeKey = sanitizeAdminKey(adminName);
+      if (!db || !safeKey) return null;
+      return db.ref(`admin_settings/${safeKey}`);
+    }
+
+    async function saveAdminSettingsToFirebase(adminName, settingsObj) {
+      const ref = getAdminSettingsRef(adminName);
+      if (!ref) return;
+      await ref.set({
+        geminiKey: settingsObj.geminiKey || "",
+        tgToken: settingsObj.tgToken || "",
+        tgChatId: settingsObj.tgChatId || "",
+        updatedAt: Date.now()
+      });
+    }
+
+    async function syncAdminSettingsFromFirebase(adminName) {
+      if (!isAdminAuthenticated || !adminName) return;
+      if (!db) initFirebase();
+      const ref = getAdminSettingsRef(adminName);
+      if (!ref) return;
+
+      try {
+        const snap = await ref.once("value");
+        const remote = snap.val();
+
+        if (remote) {
+          config.geminiKey = typeof remote.geminiKey === "string" ? remote.geminiKey : config.geminiKey;
+          config.tgToken = typeof remote.tgToken === "string" ? remote.tgToken : config.tgToken;
+          config.tgChatId = typeof remote.tgChatId === "string" ? remote.tgChatId : config.tgChatId;
+
+          encryptedConfig.geminiKey = encryptWithAdmin(config.geminiKey, activeAdminName);
+          encryptedConfig.tgToken = encryptWithAdmin(config.tgToken, activeAdminName);
+          encryptedConfig.tgChatId = encryptWithAdmin(config.tgChatId, activeAdminName);
+          localStorage.setItem(STORAGE_KEY_CFG_ENC, JSON.stringify(encryptedConfig));
+
+          document.getElementById("cfgGeminiKey").value = config.geminiKey;
+          document.getElementById("cfgTgToken").value = config.tgToken;
+          document.getElementById("cfgTgChatId").value = config.tgChatId;
+          addToast(`Synced settings from Firebase for "${adminName}".`, "success");
+        } else if (config.geminiKey || config.tgToken || config.tgChatId) {
+          await saveAdminSettingsToFirebase(adminName, config);
+        }
+      } catch (err) {
+        console.error("Admin settings sync error:", err);
+        addToast(`Firebase settings sync error: ${err.message}`, "error");
+      }
+    }
+
 
     function loadLocalCards() {
       try {
@@ -2035,8 +2091,11 @@ Example: [{"name": "Fafurion", "hours": 1, "minutes": 42, "seconds": 15}]`;
 
         localStorage.setItem(STORAGE_KEY_CFG_ENC, JSON.stringify(encryptedConfig));
         document.getElementById("configPanel").classList.remove("open");
-        addToast("Encrypted settings saved", "success");
+        
         initFirebase();
+        saveAdminSettingsToFirebase(activeAdminName, config)
+          .then(() => addToast(`Settings saved to Firebase for "${activeAdminName}"`, "success"))
+          .catch(err => addToast(`Firebase save error: ${err.message}`, "error"));
       });
 
       // Theme Toggle
